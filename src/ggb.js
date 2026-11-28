@@ -232,6 +232,12 @@ const MEASURE_GEOM_KINDS = new Set(['segment', 'circleOn', 'circleRadiusObj', 'c
 // reject the expression; texts and lists are invalid operands as well.
 function nonScalarKind(q) {
   if (!q) return false;
+  // A calculation (t48) *is* a scalar: chained formulas (B = A + 1) must be allowed.  t48 shares
+  // the 'text' kind with real text objects, so key off the source type instead.
+  if (q.srcType === 48) return false;
+  // 'free' covers both free points (t0 with coords) and free numbers/parameters (t0 without
+  // coords).  Only the former is a non-scalar.
+  if (q.kind === 'free') return !!q.coords;
   if (q.kind === 'text' || q.kind === 'iterationList' || q.kind === 'iteration') return true;
   return POINT_KINDS.has(q.kind) || SEG_KINDS.has(q.kind) || LINE_KINDS.has(q.kind) ||
     CIRC_KINDS.has(q.kind) || q.kind === 'locus' || q.kind === 'arc' || q.kind === 'arcCenter' ||
@@ -242,8 +248,7 @@ function decodedRefsUsable(dec, byId) {
   for (const id of dec.args) {
     const q = byId.get(id);
     if (!q) continue;
-    if (MEASURE_GEOM_KINDS.has(q.kind)) return false;
-    if (nonScalarKind(q)) return false;
+    if (MEASURE_GEOM_KINDS.has(q.kind) || nonScalarKind(q)) return false;
   }
   return true;
 }
@@ -1410,11 +1415,16 @@ function planOf(o, byId) {
           ...(xy ? { pathXY: xy } : {}),
           warn: 'point on function plot (free on the graph)' };
       }
-      // arc / locus paths: the object is itself a Path in GeoGebra, so keep the point
-      // constrained to it.  The stored parameter lives in GSP's own arc/locus frame
-      // (which does not match GeoGebra's), so leave the initial position to GeoGebra —
-      // the same policy as a one-parameter circle point.
-      if (path && (path.kind === 'arc' || path.kind === 'arcCenter' || path.kind === 'arc3Points' || path.kind === 'locus'))
+      // A locus is *not* a Path in GeoGebra: `Point(<locus>)` makes GeoGebra 5.4 raise its
+      // error dialog (verified by prefix bisection on a real sketch — the first failing object
+      // is the "point on locus", while the Locus itself loads fine; making the mover animatable
+      // does not help either).  Skip rather than emit a command GeoGebra rejects.
+      if (path && path.kind === 'locus')
+        return skip('point on a locus: GeoGebra has no point on a locus (path types only)');
+      // arc paths: the object is itself a Path in GeoGebra, so keep the point constrained to it.
+      // The stored parameter lives in GSP's own arc frame (which does not match GeoGebra's), so
+      // leave the initial position to GeoGebra — the same policy as a one-parameter circle point.
+      if (path && (path.kind === 'arc' || path.kind === 'arcCenter' || path.kind === 'arc3Points'))
         return { elem: 'point', exprTpl: 'Point(' + R(path.id) + ')', args: [path.id],
           warn: bi('路径上的点（' + path.kind + '）：初值交给 GeoGebra', 'point on ' + path.kind + ': initial position left to GeoGebra') };
       // A point "on" an intersection object (t98) is on the function graph that produced it.

@@ -59,7 +59,7 @@ CLI 参数：`-o/--out`、`--outdir`、`--to ggb|gsp`（强制方向）、`-q/--
 
 ```powershell
 $env:GSP_DIR = 'E:\Sketchpad5'
-$env:GGB_EXE = 'C:\Program Files\GeoGebra 5.4\GeoGebra.exe'
+$env:GGB_EXE = 'C:\Program Files (x86)\GeoGebra 5.4\GeoGebra.exe'
 ```
 
 补充：
@@ -108,8 +108,9 @@ powershell -ExecutionPolicy Bypass -File tools\package.ps1
 `.gsp → .ggb`：
 
 - **当前基线（2026-11-29，全树 `1478` 文件 / `407095` 对象）**：
-  **`emitted=246207 rate=60.48%`**；`node tools/emitstats.js <语料目录>` 应复现该数字。
-  （`0.0.54` 起加了参数类型守卫以满足 GeoGebra 的打开校验，覆盖率因此下降；
+  **`emitted=292185 rate=71.77%`**；`node tools/emitstats.js <语料目录>` 应复现该数字。
+  （`0.0.54` 起加了参数类型守卫以满足 GeoGebra 的打开校验、覆盖率因此下降，
+  `0.0.55` 修掉链式公式被误拒后又回升；
   1,430 文件口径的对照值见 `HANDOFF.md` 第 6 节，两者不可直接比较。）
   以下为历史基线，保留用于追溯（不同口径不可直接比较）。
 - 语料 `1430` 文件、`400149` 对象，可发出 **211364**（覆盖率 **52.82%**，2026-10-02 基线）。

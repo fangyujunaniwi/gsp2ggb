@@ -237,6 +237,29 @@ if (fs.existsSync(circSrc)) {
     e6 === 'Point(c2)', e6);
 }
 
+// --- a point on a *locus*: GeoGebra 5.4 rejects `Point(<locus>)` (it is not a path) and raises
+//     its error dialog, so the point must be skipped rather than emitted.  The locus itself is
+//     fine and must still be emitted. ---
+{
+  const sIR = { objects: [
+    { id: 1, kind: 'free', parents: [], params: [], coords: { x: 0, y: 0 }, label: 'O', srcType: 0 },
+    { id: 2, kind: 'free', parents: [], params: [], coords: { x: 200, y: 0 }, label: 'A', srcType: 0 },
+    { id: 3, kind: 'segment', parents: [1, 2], params: [], label: 's', srcType: 2 },
+    { id: 4, kind: 'pointOnPath', parents: [3], params: [0.3], label: 'M', srcType: 15 },
+    { id: 5, kind: 'free', parents: [], params: [], coords: { x: 100, y: 160 }, label: 'B', srcType: 0 },
+    { id: 6, kind: 'midpoint', parents: [4, 5], params: [], label: 'T', srcType: 1 },
+    { id: 7, kind: 'locus', parents: [6, 3, 4, 6], params: [], label: '', srcType: 35 },
+    { id: 8, kind: 'pointOnPath', parents: [7], params: [0.5], label: 'X', srcType: 15 },
+  ], warnings: [] };
+  const out = irToGgb(sIR);
+  const sx = unzip(out.buf).get('geogebra.xml').toString('utf8');
+  const locusExp = (sx.match(/<expression label="[^"]*" exp="(Locus\([^"]*\))"/) || [])[1];
+  check('t35 locus -> Locus(<traced>,<mover>)', locusExp === 'Locus(T,M)', locusExp);
+  check('t15 on a locus is skipped (GeoGebra has no point on a locus)',
+    !/<element type="point" label="X/.test(sx) &&
+    out.warnings.some(w => /point on a locus/.test(w)));
+}
+
 // --- a circle whose on-point (which fixes its radius) is itself a transformed point:
 //     gspPosXY must resolve it so the circle point's position lands in <coords>. ---
 {
