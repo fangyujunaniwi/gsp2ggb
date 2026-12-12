@@ -355,7 +355,7 @@ function gspToIR(buf, opts) {
     if (h.length < 20) return {};
     return {
       u1: h.readUInt16LE(4), u2: h.readUInt16LE(6), u3: h.readUInt16LE(8),
-      u4: h.readUInt16LE(10), color: h.readUInt32LE(12)
+      u4: h.readUInt16LE(10), color: h.readUInt32LE(12), alpha16: h.readUInt16LE(16)
     };
   };
 

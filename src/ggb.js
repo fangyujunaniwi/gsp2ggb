@@ -2344,13 +2344,40 @@ function irToGgb(ir) {
           ' args=' + JSON.stringify(p.args || []) + ' exp=' + exp);
     }
     let inner = '';
+    // Viewport extent: a conic reaches one radius beyond its two defining points, so fitting
+    // only the emitted points clips circles in real sketches (a dashed circle was cut in half).
+    // Add the four extreme points whenever the radius follows from the parents.
+    if (!p.skip && p.elem === 'conic' && o.parents && o.parents.length >= 2) {
+      const c0 = byId.get(o.parents[0]), c1 = byId.get(o.parents[1]);
+      if (c0 && c0.coords) {
+        let r = null;
+        if (c1 && c1.coords)
+          r = Math.hypot(c1.coords.x - c0.coords.x, c1.coords.y - c0.coords.y) / SCALE;
+        else if (c1 && c1.kind === 'segment' && c1.parents && c1.parents.length === 2) {
+          const s0 = byId.get(c1.parents[0]), s1 = byId.get(c1.parents[1]);
+          if (s0 && s1 && s0.coords && s1.coords)
+            r = Math.hypot(s0.coords.x - s1.coords.x, s0.coords.y - s1.coords.y) / SCALE;
+        }
+        if (r != null && isFinite(r) && r > 0) {
+          const cx = c0.coords.x / SCALE, cy = -c0.coords.y / SCALE;
+          coordsAll.push({ x: cx - r, y: cy }, { x: cx + r, y: cy }, { x: cx, y: cy - r }, { x: cx, y: cy + r });
+        }
+      }
+    }
     // A dependent number is a GSP measurement read-out (slope / length / angle / ratio ...).
     // GeoGebra draws *every* shown number as a slider-like figure, which is not what GSP
     // shows, so keep measurements out of the graphics view.  Free numbers (parameters) stay
     // visible as draggable sliders, the idiomatic GeoGebra representation of a GSP parameter.
     const showObj = p.elem !== 'numeric' || !dep;
     inner += '\t<show object="' + (showObj ? 'true' : 'false') + '" label="' + (dep ? 'false' : 'true') + '"/>\n';
-    inner += '\t<objColor r="' + rgb.split(',')[0] + '" g="' + rgb.split(',')[1] + '" b="' + rgb.split(',')[2] + '" alpha="0"/>\n';
+    // Polygon fill opacity lives in the object header (u16 at offset 18: 0xFFFF = opaque,
+    // 0x7FFF = 50%).  Verified against a rendered sketch: the stored green (0,128,0) is drawn as
+    // (128,192,128) over white, i.e. exactly 50%.  GeoGebra's alpha is a 0..1 float, and alpha
+    // only affects fills, so other kinds keep their existing value.
+    let alpha = '0';
+    if (p.elem === 'polygon' && o.style && typeof o.style.alpha16 === 'number')
+      alpha = fmt(Math.min(1, Math.max(0, o.style.alpha16 / 65535)));
+    inner += '\t<objColor r="' + rgb.split(',')[0] + '" g="' + rgb.split(',')[1] + '" b="' + rgb.split(',')[2] + '" alpha="' + alpha + '"/>\n';
     inner += '\t<layer val="0"/>\n';
     inner += '\t<labelMode val="0"/>\n';
     if (p.elem === 'point') {
