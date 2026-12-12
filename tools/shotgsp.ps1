@@ -11,6 +11,7 @@ public class WinCap {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
 }
 "@
 if (-not $Exe) { $Exe = $env:GSP_EXE }
@@ -39,7 +40,13 @@ $w = $r.R - $r.L; $h = $r.B - $r.T
 if ($w -le 0 -or $h -le 0) { Write-Output 'bad rect'; exit 1 }
 $bmp = New-Object System.Drawing.Bitmap $w, $h
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $h))
+# PrintWindow renders the window itself, so an occluded window still captures correctly
+# (SetForegroundWindow is usually refused by the foreground lock, which used to leave other
+# windows on top and produce a screenshot of whatever happened to be there).
+$hdc = $g.GetHdc()
+$ok = [WinCap]::PrintWindow($p.MainWindowHandle, $hdc, 2)
+$g.ReleaseHdc($hdc) | Out-Null
+if (-not $ok) { $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $h)) }
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
 Stop-Process -Name GSP5chs, GSP5 -ErrorAction SilentlyContinue

@@ -9,6 +9,19 @@ const { decodeExpr } = require('./expr');
 
 const SCALE = 50;            // GSP logical units per GeoGebra unit
 const GEO_W = 1000, GEO_H = 800;
+const DIVIDER = 0.25;                              // algebra pane share of the window width
+// Graphics-view size assumed when fitting the content into the stored viewport.
+//
+// GeoGebra interprets `<coordSystem xZero yZero scale>` as *logical* pixels measured from the
+// graphics view's top-left, and `<euclidianView><size>` has no effect on that placement (verified
+// with a controlled pair of minimal files: only the declared offsets moved the axes, while the
+// declared size changed nothing).  The number of logical pixels the view actually gets depends on
+// the host: the window size, the algebra-pane share, and the UI scale factor (a 125% display makes
+// 1000 window pixels equal ~790 logical ones).  None of that is stored in the `.gsp`, so the
+// converter cannot reproduce the source viewport and must fit the content defensively: assume a
+// modest view (the smallest common one) so the drawing stays on screen even when the host view is
+// smaller than the window we ask for.
+const VIEW_W = 600, VIEW_H = 500;
 
 // ---------- tag-2311 expression decoding ----------
 // Decode a "Calculate"/"Function" object's stored expression program (see src/expr.js)
@@ -2087,7 +2100,7 @@ function header(title, xZero, yZero, scale, yscale) {
     '\t<consProtocol useColors="true" addIcons="false" showOnlyBreakpoints="false"/>\n' +
     '</gui>\n' +
     '<euclidianView>\n' +
-    '\t<size  width="' + W + '" height="' + H + '"/>\n' +
+    '\t<size  width="' + VIEW_W + '" height="' + VIEW_H + '"/>\n' +
     '\t<coordSystem xZero="' + fmt(xZero) + '" yZero="' + fmt(yZero) + '" scale="' + fmt(scale) + '" yscale="' + fmt(yscale) + '"/>\n' +
     '\t<evSettings axes="true" grid="false" gridIsBold="false" pointCapturing="3" rightAngleStyle="2" checkboxSize="13" gridType="0"/>\n' +
     '\t<bgColor r="255" g="255" b="255"/>\n' +
@@ -2358,7 +2371,12 @@ function irToGgb(ir) {
     } else if (p.elem === 'text') {
       inner += '\t<font serif="false" sizeM="1.1428571428571428" size="2" style="0"/>\n';
     } else if (p.elem === 'segment' || p.elem === 'line' || p.elem === 'conic' || p.elem === 'polygon' || p.elem === 'function' || p.elem === 'locus') {
-      inner += '\t<lineStyle thickness="3" type="0" typeHidden="1" opacity="255"/>\n';
+      // Sketchpad draws with its *thin* weight by default (GObject._thinLinePixelWeight = 1.0
+      // px; the weights are hairline 0.5 / thin 1 / medium 3 / thick 5).  The writer used to
+      // emit thickness="3" for everything, i.e. Sketchpad's *medium* weight, which made every
+      // converted drawing look systematically heavier than the original.  GeoGebra's line
+      // thickness is a 1..13 pixel scale, so 1 is the closest match to a thin 1 px line.
+      inner += '\t<lineStyle thickness="1" type="0" typeHidden="1" opacity="255"/>\n';
       if (p.elem === 'polygon') inner += '\t<fillType type="0" opacity="128"/>\n';
     }
     const typeAttr = p.elem;
@@ -2366,8 +2384,11 @@ function irToGgb(ir) {
   }
   // 5) view: fit bbox of emitted free points.  In a non-uniform sketch frame the sketch's
   // y unit differs from its x unit, so yscale tracks scale by that ratio to reproduce the
-  // sketch's aspect on screen.
-  let xZero = GEO_W / 2, yZero = GEO_H / 2, scale = 50, yscale = 50;
+  // sketch's aspect on screen.  The fit is done against the *graphics view* size (the window
+  // minus the algebra pane), which is what `<euclidianView><size>` describes; using the full
+  // window width here left the stored view wider than the real one, so GeoGebra rescaled it on
+  // load and content ended up clipped.
+  let xZero = VIEW_W / 2, yZero = VIEW_H / 2, scale = 50, yscale = 50;
   const aspect = byId.frame && byId.frame.uxLen > 0 ? byId.frame.uyLen / byId.frame.uxLen : 1;
   if (coordsAll.length) {
     let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
@@ -2376,12 +2397,12 @@ function irToGgb(ir) {
       miny = Math.min(miny, c.y); maxy = Math.max(maxy, c.y);
     }
     const dx = Math.max(maxx - minx, 1e-9), dy = Math.max(maxy - miny, 1e-9);
-    scale = Math.min(0.8 * GEO_W / dx, 0.8 * GEO_H / (dy * aspect));
+    scale = Math.min(0.8 * VIEW_W / dx, 0.8 * VIEW_H / (dy * aspect));
     scale = Math.min(Math.max(scale, 2), 400);
     yscale = scale * aspect;
     const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-    xZero = GEO_W / 2 - cx * scale;
-    yZero = GEO_H / 2 + cy * yscale;
+    xZero = VIEW_W / 2 - cx * scale;
+    yZero = VIEW_H / 2 + cy * yscale;
   }
   const xml = header(ir.title, xZero, yZero, scale, yscale) + emitted.join('\n') + '\n</construction>\n</geogebra>\n';
   const entries = [{ name: 'geogebra.xml', data: Buffer.from(xml, 'utf8') }];
